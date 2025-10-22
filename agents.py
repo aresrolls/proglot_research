@@ -8,7 +8,7 @@ from tools import fetch_user_data, fetch_nutritional_info
 
 # --- Step 1: Configure the Ollama Provider ---
 ollama_provider = OllamaProvider(
-    base_url="http://192.168.1.179:11434/v1",
+    base_url="http://10.42.0.54:11434/v1",
 )
 
 # --- Step 2: Define the Model Name ---
