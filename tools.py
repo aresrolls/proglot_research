@@ -1,17 +1,27 @@
-from typing import Dict
+import logging
+import json
+from typing import Dict, Optional
 from models import WeeklyPlan
 
-def fetch_user_data(user_id: str) -> Dict:
-    """Fetches the user's profile, including allergies, goals, and history."""
-    print(f"Tool: Fetching data for {user_id}")
-    # In a real app, this would query your database
-    return {
-        "id": user_id,
-        "allergies": "none",
-        "calories": 2000,
-        "preferences": "prefers chicken over fish",
-        "history": "Ate a lot of pasta last week."
-    }
+logger = logging.getLogger(__name__)
+
+
+def fetch_user_data(user_id: str) -> Optional[Dict]:
+    """Fetches the user's profile from the stub data file."""
+    logger.info(f"Tool: Fetching data for {user_id}")
+    try:
+        with open('user_data.json', 'r') as f:
+            users = json.load(f)
+        user = next((u for u in users if u['id'] == user_id), None)
+        if user:
+            return user
+        else:
+            logger.warning(f"User '{user_id}' not found in user_data.json.")
+            return None
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        logger.error(f"Could not load or parse user_data.json: {e}")
+        return None
+
 
 def fetch_nutritional_info(meal_name: str) -> Dict:
     """Fetches nutritional data for a given meal from the USDA database."""

@@ -1,68 +1,70 @@
-from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.ollama import OllamaProvider
-from pydantic_ai.tools import Tool
+import json
+import outlines
+from outlines.models import Ollama
+import ollama
+from models import WeeklyPlan, ValidationResult, ServerFormat
 
-# Assume your tool functions are defined in tools.py
-from tools import fetch_user_data, fetch_nutritional_info
+# --- Step 1: Define Model and Server Details ---
+# NOTE: Please ensure this model name matches exactly what you have in Ollama.
+MODEL_NAME = "llama3.2"
+OLLAMA_BASE_URL = "http://10.42.0.54:11434"
 
-# --- Step 1: Configure the Ollama Provider ---
-ollama_provider = OllamaProvider(
-    base_url="http://10.42.0.54:11434/v1",
+client = ollama.Client(
+    host="10.42.0.54:11434"
 )
 
-# --- Step 2: Define the Model Name ---
-LLAMA_MODEL_NAME = "gpt-oss:20b"
 
-# --- Step 3: Create Model Instances ---
-planner_model = OpenAIChatModel(
-    model_name=LLAMA_MODEL_NAME,
-    provider=ollama_provider,
-)
+# --- Step 2: Create a Reusable ConstrainedAgent Class ---
+class ConstrainedAgent:
+    """An agent that uses outlines to generate structured JSON output."""
 
-validator_model = OpenAIChatModel(
-    model_name=LLAMA_MODEL_NAME,
-    provider=ollama_provider,
-    # temperature=0.1,
-)
+    def __init__(self, client, schema_class, instructions):
+        # Connect to the Ollama server using the outlines.models.openai adapter
+        self.model = Ollama(
+            client,
+            MODEL_NAME,
+        )
+        self.schema = schema_class
+        self.instructions = instructions
 
-coder_model = OpenAIChatModel(
-    model_name=LLAMA_MODEL_NAME,
-    provider=ollama_provider,
-    # temperature=0.0,
-)
+    def run_sync(self, prompt: str, **kwargs):
+        """
+        Runs the generation process synchronously.
+        The provided prompt is combined with the agent's instructions.
+        """
+        full_prompt = f"{self.instructions}\n\n---\n\n{prompt}"
+        # The generator produces a Pydantic model instance directly
+        result = self.model(full_prompt, self.schema)
+        return json.loads(result)
 
-# --- Step 4: Create Agents with Retries and Improved Prompts ---
 
-planner_agent = Agent(
-    model=planner_model,
-    # Be more explicit about the output format!
+# --- Step 3: Instantiate Agents for Each Task ---
+
+planner_agent = ConstrainedAgent(
+    client=client,
+    schema_class=WeeklyPlan,
     instructions=(
         "You are a master nutritionist. Your task is to create a 7-day diet plan. "
-        "You MUST call the `fetch_user_data` tool to get the user's profile before creating the plan. "
+        "The user's profile and preferences are included in the prompt. "
         "The final output must be a valid JSON object that strictly follows the `WeeklyPlan` schema."
-    ),
-    tools=[Tool(fetch_user_data)],
-    # Give the model more chances to produce the correct output
-    retries=3
+    )
 )
 
-validator_agent = Agent(
-    model=validator_model,
+validator_agent = ConstrainedAgent(
+    client=client,
+    schema_class=ValidationResult,
     instructions=(
-        "You are a strict diet validator. You must check a given WeeklyPlan against the user's goals. "
-        "Use your tools to check nutritional info. "
+        "You are a strict diet validator. You must check a given WeeklyPlan against the user's goals, "
+        "which are included in the user profile in the prompt. "
         "Your final output MUST be a valid JSON object that strictly follows the `ValidationResult` schema."
-    ),
-    tools=[Tool(fetch_nutritional_info)],
-    retries=3
+    )
 )
 
-coder_agent = Agent(
-    model=coder_model,
+coder_agent = ConstrainedAgent(
+    client=client,
+    schema_class=ServerFormat,
     instructions=(
         "You are a data formatting bot. Convert the given WeeklyPlan into the required ServerFormat JSON structure. "
-        "Add the provided user_id and plan_id. Your output MUST be a valid JSON object."
-    ),
-    retries=3
+        "Add the provided user_id and plan_id from the prompt. Your output MUST be a valid JSON object."
+    )
 )

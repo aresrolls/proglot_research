@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
-from typing import List, Dict
+from typing import List, Dict, Literal
+
 
 # --- Data Models ---
 class Meal(BaseModel):
@@ -18,7 +19,7 @@ class WeeklyPlan(BaseModel):
 
 # --- Validation Model ---
 class ValidationResult(BaseModel):
-    status: str = Field(..., description="Either 'approved', 'content_error', or 'totals_error'")
+    status: Literal['approved','content_error','status_error']
     feedback: str = Field(..., description="Specific feedback for the planner if errors are found.")
 
 # --- Final Server Model ---
