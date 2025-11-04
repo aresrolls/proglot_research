@@ -8,7 +8,7 @@ from tools import fetch_user_data, fetch_nutritional_info
 
 # --- Step 1: Configure the Ollama Provider ---
 ollama_provider = OllamaProvider(
-    base_url="http://10.42.0.54:11434/v1",
+    base_url="http://127.0.0.1:1234/v1",
 )
 
 # --- Step 2: Define the Model Name ---
@@ -36,28 +36,39 @@ coder_model = OpenAIChatModel(
 
 planner_agent = Agent(
     model=planner_model,
-    # Be more explicit about the output format!
     instructions=(
-        "You are a master nutritionist. Your task is to create a 7-day diet plan. "
-        "You MUST call the `fetch_user_data` tool to get the user's profile before creating the plan. "
-        "The final output must be a valid JSON object that strictly follows the `WeeklyPlan` schema."
+        "You are a master nutritionist. Generate a 7‑day diet plan as a plain string."
+        "You will receive the user's profile in the prompt. Do not call any tools."
     ),
-    tools=[Tool(fetch_user_data)],
-    # Give the model more chances to produce the correct output
     retries=3
 )
 
-validator_agent = Agent(
+validator1_agent = Agent(
     model=validator_model,
     instructions=(
-        "You are a strict diet validator. You must check a given WeeklyPlan against the user's goals. "
-        "Use your tools to check nutritional info. "
-        "Your final output MUST be a valid JSON object that strictly follows the `ValidationResult` schema."
+        "You are a strict diet validator. Check the plan against user goals and return a "
+        "`ValidationResult` JSON with `status` ('valid'/'invalid') and optional `notes`."
+    ),
+    retries=3
+)
+
+totals_agent = Agent(
+    model=coder_model,  # can reuse the same model or a dedicated one
+    instructions=(
+        "Take the diet plan string, call `fetch_nutritional_info` for each meal, "
+        "and return the plan as a JSON string with nutrient totals added."
     ),
     tools=[Tool(fetch_nutritional_info)],
     retries=3
 )
-
+validator2_agent = Agent(
+    model=validator_model,
+    instructions=(
+        "Validate the nutrient totals against user specifications. Return a "
+        "`ValidationResult` JSON."
+    ),
+    retries=3
+)
 coder_agent = Agent(
     model=coder_model,
     instructions=(
