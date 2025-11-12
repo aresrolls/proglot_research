@@ -45,11 +45,9 @@ class WeeklyPlanWithTotals(WeeklyPlan):
     plan: List[DailyPlanWithTotals] = Field(..., description="A list of 7 daily diet plans.")
     totals: Optional[Totals]
 
-# --- Final Server Model ---
-class ServerFormat(BaseModel):
-    user_id: str
-    plan_id: str
-    data: WeeklyPlanWithTotals
+class DietResponse(BaseModel):
+    plan: WeeklyPlan
+    timestamp: str # ISO format timestamp of plan generation
 
 class ValidationResult(BaseModel):
     status: Literal['valid', 'invalid'] = Field(..., description="Validation outcome")

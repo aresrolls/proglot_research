@@ -1,6 +1,9 @@
 import asyncio
+import datetime
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
 """Entry point for proglot_research.
 
 This file modifies sys.path at startup so that local packages in the repository
@@ -25,62 +28,73 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "proglot_backend") not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / "proglot_backend"))
 
-from agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent, parser_agent
-from models import ServerFormat, WeeklyPlan, ValidationResult
-from tools import fetch_user_data
+from proglot_research.agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent, parser_agent
+from proglot_research.models import DietResponse, WeeklyPlanWithTotals, WeeklyPlan, ValidationResult
+from proglot_backend.app.ai.schemas import DietRequest
+import fastapi
+
+
+app = fastapi.FastAPI()
+
 import json
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-
-def run_diet_workflow(user_id: str, plan_id: str) -> ServerFormat:
+@app.post("/main", response_model=DietResponse)
+async def run_diet_workflow(user_id: str, user_details: DietRequest) -> DietResponse:
     """
     Runs the full agent workflow to generate and validate a diet plan.
     """
     logger.info(f"--- Starting workflow for {user_id} ---")
 
     # Initial context: just the user ID and a task
-    user_details = json.dumps(fetch_user_data(user_id=user_id))
+    user_details = json.dumps(user_details.model_dump_json())
     feedback_context = ""
 
     # PLANNING ATTEMPTS
     for attempt in range(3):
         logger.info(f"--- Planner (Attempt {attempt + 1}) ---")
 
-        # 1. Call Planner Agent using run_sync
+        # 1. Call Planner Agent (async) and get output
         plan_task = user_details + feedback_context
-        # Use run_sync() for synchronous execution
-        weekly_plan = planner_agent.run_sync(plan_task).output
-
+        weekly_plan_result = await planner_agent.run(plan_task)
+        assert weekly_plan_result is not None, "Planner agent returned None"
+        weekly_plan = weekly_plan_result.output
         logger.info(f"## Generated plan ##")
 
-        # 2. Call Validator Agent using run_sync
+        # 2. Call Validator Agent (async)
         logger.info("--- Validator ---")
-        # Use run_sync() for synchronous execution
-        validation1 = validator1_agent.run_sync(
+        validation1 = await validator1_agent.run(
             f"Please validate this plan: {weekly_plan}."
             f"Against user goals: {user_details}."
             f"Do not account for exact calorie counts yet.",
             output_type=ValidationResult
         )
+        assert validation1 is not None, "Validator agent returned None"
 
         logger.info(f"## Validation result: {validation1.output.status} ##")
 
         # 3. Conditional Logic
         if validation1.output.status == 'valid':
-            # Success!
-            weekly_plan =  parser_agent.run_sync(
+            # Success: parse the plan into a WeeklyPlan model (async)
+            parser_result = await parser_agent.run(
                 f"Parse this weekly dieting plan to a WeeklyPlan pydantic model: {weekly_plan}."
                 "Use ints for day numbers and ensure all meals have ingredients as dicts with ingredient names as keys and weight in grams as values. "
                 "Include the meals under keys 'breakfast', 'lunch', 'dinner', 'snack1', 'snack2' for each day.",
                 output_type=WeeklyPlan
-            ).output
+            )
+            assert parser_result is not None, "Parser agent returned None"
+            weekly_plan = parser_result.output
+            logger.info("## Plan parsed successfully ##")
             break
         else:
             # Add feedback and loop back to the planner
             feedback_context = f" REPLANNING REQUIRED. Validator feedback: {validation1.output.notes}"
             continue
+    else:
+        # If the loop completes without break, planning failed
+        raise RuntimeError("Planner did not produce a valid plan after retries")
     
     # FILLING THE PLAN WITH NUTRIENT INFO
     for attempt in range(3):
@@ -114,20 +128,19 @@ def run_diet_workflow(user_id: str, plan_id: str) -> ServerFormat:
         except Exception as e:
             logger.error(f"Error filling nutrient info: {e}")
             break
-
+    
+    assert isinstance(weekly_plan, WeeklyPlanWithTotals), "Final weekly_plan is not of type WeeklyPlanWithTotals"
+    timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
     # Compose final server format
-    # final_data = ServerFormat(
-    #     user_id=user_id,
-    #     plan_id=plan_id,
-    #     data=weekly_plan
-    # )
-    return weekly_plan
+    final_data = DietResponse(
+        plan=weekly_plan,
+        timestamp=timestamp
+    )
+    return final_data
 
 
 # --- Run the MVP ---
 if __name__ == "__main__":
-    final_plan_data = run_diet_workflow(user_id="user_mvp_123", plan_id="plan_abc_789")
-    print(final_plan_data)
-    logger.info("--- Final Server-Ready Output ---")
-    logger.info(final_plan_data.model_dump_json(indent=2))
+    import uvicorn
+    uvicorn.run(app, host="localhost", port=1235)
 
