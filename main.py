@@ -1,8 +1,33 @@
 import asyncio
 import logging
-from agents import planner_agent, validator1_agent, validator2_agent, coder_agent
+from concurrent.futures import ThreadPoolExecutor, as_completed
+"""Entry point for proglot_research.
+
+This file modifies sys.path at startup so that local packages in the repository
+(`proglot_backend`, `proglot_research`) can be imported whether the script is
+run with `python proglot_research/main.py` or `python /abs/path/to/.../main.py`.
+
+If you prefer, run this module as a package from the repository root:
+    python -m proglot_research.main
+which avoids modifying sys.path.
+"""
+from pathlib import Path
+import sys
+
+# Ensure the repository root and package directories are on sys.path so imports work
+HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parent
+# Add repo root (e.g. /Users/arseny/projects) so 'proglot_backend' and 'proglot_research'
+# packages can be imported using their package names.
+if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+
+if str(REPO_ROOT / "proglot_backend") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "proglot_backend"))
+
+from agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent, parser_agent
 from models import ServerFormat, WeeklyPlan, ValidationResult
-from tools import fetch_user_data, fetch_nutritional_info
+from tools import fetch_user_data
 import json
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -19,14 +44,14 @@ def run_diet_workflow(user_id: str, plan_id: str) -> ServerFormat:
     user_details = json.dumps(fetch_user_data(user_id=user_id))
     feedback_context = ""
 
-    # We'll limit retries to prevent infinite loops
+    # PLANNING ATTEMPTS
     for attempt in range(3):
         logger.info(f"--- Planner (Attempt {attempt + 1}) ---")
 
         # 1. Call Planner Agent using run_sync
         plan_task = user_details + feedback_context
         # Use run_sync() for synchronous execution
-        weekly_plan = planner_agent.run_sync(plan_task)
+        weekly_plan = planner_agent.run_sync(plan_task).output
 
         logger.info(f"## Generated plan ##")
 
@@ -34,7 +59,9 @@ def run_diet_workflow(user_id: str, plan_id: str) -> ServerFormat:
         logger.info("--- Validator ---")
         # Use run_sync() for synchronous execution
         validation1 = validator1_agent.run_sync(
-            f"Please validate this plan: {weekly_plan}",
+            f"Please validate this plan: {weekly_plan}."
+            f"Against user goals: {user_details}."
+            f"Do not account for exact calorie counts yet.",
             output_type=ValidationResult
         )
 
@@ -43,12 +70,58 @@ def run_diet_workflow(user_id: str, plan_id: str) -> ServerFormat:
         # 3. Conditional Logic
         if validation1.output.status == 'valid':
             # Success!
-            return weekly_plan.output
+            weekly_plan =  parser_agent.run_sync(
+                f"Parse this weekly dieting plan to a WeeklyPlan pydantic model: {weekly_plan}."
+                "Use ints for day numbers and ensure all meals have ingredients as dicts with ingredient names as keys and weight in grams as values. "
+                "Include the meals under keys 'breakfast', 'lunch', 'dinner', 'snack1', 'snack2' for each day.",
+                output_type=WeeklyPlan
+            ).output
+            break
         else:
             # Add feedback and loop back to the planner
-            feedback_context = f" REPLANNING REQUIRED. Validator feedback: {validation1.notes}"
+            feedback_context = f" REPLANNING REQUIRED. Validator feedback: {validation1.output.notes}"
             continue
-        
+    
+    # FILLING THE PLAN WITH NUTRIENT INFO
+    for attempt in range(3):
+        logger.info(f"--- Filling with NutrientInfo (Attempt {attempt + 1}) ---")
+        ingredient_master = IngredientMaster(weekly_plan)
+        try:
+            # Use ThreadPoolExecutor for parallel processing
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                # Get unique ingredients and create futures for each
+                unique_ingredients = ingredient_master.get_unique_ingredients()
+                future_to_ingredient = {
+                    executor.submit(ingredient_master.fetch_single_ingredient_info, ingredient): ingredient 
+                    for ingredient in unique_ingredients
+                }
+                
+                # Collect results as they complete
+                results = {}
+                for future in as_completed(future_to_ingredient):
+                    ingredient = future_to_ingredient[future]
+                    try:
+                        data = future.result()
+                        results[ingredient] = data
+                        logger.info(f"Fetched data for {ingredient}")
+                    except Exception as e:
+                        logger.error(f"Error fetching {ingredient}: {e}")
+                
+                # Update the weekly plan with collected data
+                weekly_plan = ingredient_master.update_plan_with_nutrition(results)
+                logger.info("## Nutrient info filled successfully ##")
+                break
+        except Exception as e:
+            logger.error(f"Error filling nutrient info: {e}")
+            break
+
+    # Compose final server format
+    # final_data = ServerFormat(
+    #     user_id=user_id,
+    #     plan_id=plan_id,
+    #     data=weekly_plan
+    # )
+    return weekly_plan
 
 
 # --- Run the MVP ---

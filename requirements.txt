@@ -1,2 +1,2 @@
 pydantic-ai
-pydantic
+pydantic<3.0

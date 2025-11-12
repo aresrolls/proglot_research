@@ -9,6 +9,8 @@ def fetch_user_data(user_id: str) -> Dict:
         "id": user_id,
         "allergies": "none",
         "calories": 2000,
+        "height": 180,
+        "Country": "Russia/Saint-Petersbourg",
         "preferences": "prefers chicken over fish",
         "history": "Ate a lot of pasta last week."
     }
