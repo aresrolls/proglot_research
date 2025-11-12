@@ -6,7 +6,7 @@ from pydantic_ai.providers.ollama import OllamaProvider
 from pydantic_ai.tools import Tool
 
 # Assume your tool functions are defined in tools.py
-from proglot_backend.api.api_request_product import FoodNutritionAPI
+from proglot_research.food_api import FoodNutritionAPI
 from proglot_research.models import Meal, WeeklyPlan, WeeklyPlanWithTotals
 
 # --- Step 1: Configure the Ollama Provider ---
