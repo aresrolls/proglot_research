@@ -1,0 +1,115 @@
+{
+  "identifier": "@local:qwen-parser",
+  "name": "qwen parser",
+  "changed": true,
+  "operation": {
+    "fields": [
+      {
+        "key": "llm.prediction.structured",
+        "value": {
+          "type": "json",
+          "jsonSchema": {
+            "$defs": {
+              "DailyPlan": {
+                "properties": {
+                  "day": {
+                    "description": "Day of the week (1-7)",
+                    "title": "Day",
+                    "type": "integer"
+                  },
+                  "breakfast": {
+                    "$ref": "#/$defs/Meal"
+                  },
+                  "lunch": {
+                    "$ref": "#/$defs/Meal"
+                  },
+                  "dinner": {
+                    "$ref": "#/$defs/Meal"
+                  },
+                  "snack1": {
+                    "$ref": "#/$defs/Meal"
+                  },
+                  "snack2": {
+                    "$ref": "#/$defs/Meal"
+                  },
+                  "notes": {
+                    "description": "Any specific notes for the day.",
+                    "title": "Notes",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "day",
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "snack1",
+                  "snack2",
+                  "notes"
+                ],
+                "title": "DailyPlan",
+                "type": "object"
+              },
+              "Meal": {
+                "properties": {
+                  "name": {
+                    "description": "The name of the meal, e.g., 'Scrambled Eggs with Spinach'",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "ingredients": {
+                    "additionalProperties": {
+                      "type": "number"
+                    },
+                    "description": "A dict of primary ingredients and weights.",
+                    "title": "Ingredients",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name",
+                  "ingredients"
+                ],
+                "title": "Meal",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "plan": {
+                "description": "A list of 7 daily diet plans.",
+                "items": {
+                  "$ref": "#/$defs/DailyPlan"
+                },
+                "title": "Plan",
+                "type": "array"
+              }
+            },
+            "required": [
+              "plan"
+            ],
+            "title": "WeeklyPlan",
+            "type": "object"
+          }
+        }
+      },
+      {
+        "key": "llm.prediction.contextOverflowPolicy",
+        "value": "rollingWindow"
+      },
+      {
+        "key": "llm.prediction.repeatPenalty",
+        "value": {
+          "checked": false,
+          "value": 1.1
+        }
+      },
+      {
+        "key": "llm.prediction.systemPrompt",
+        "value": "Use simple, succinct names for ingredients. Avoid adding detail not relevant to nutrition calculation. Example: \"Cucumber slices\" -> \"cucumber\"; \"Spicy chicken wings\" -> \"chicken wings\"."
+      }
+    ]
+  },
+  "load": {
+    "fields": []
+  }
+}

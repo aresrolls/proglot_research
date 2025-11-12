@@ -143,4 +143,3 @@ async def run_diet_workflow(user_id: str, user_details: DietRequest) -> DietResp
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="localhost", port=1235)
-
