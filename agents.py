@@ -112,7 +112,7 @@ class IngredientMaster:
             WeeklyPlanWithTotals,
         )
 
-        # nutrient id fallbacks (common ids used by USDA / OpenFoodFacts)
+        # # nutrient id fallbacks (common ids used by USDA / OpenFoodFacts)
         NUTRIENT_IDS = {
             'calories': [1008, 208],
             'protein': [1003],

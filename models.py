@@ -46,7 +46,7 @@ class WeeklyPlanWithTotals(WeeklyPlan):
     totals: Optional[Totals]
 
 class DietResponse(BaseModel):
-    plan: WeeklyPlan
+    plan: WeeklyPlanWithTotals
     timestamp: str # ISO format timestamp of plan generation
 
 class ValidationResult(BaseModel):
