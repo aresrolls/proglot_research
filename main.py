@@ -41,8 +41,8 @@ import json
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-@app.post("/main", response_model=DietResponse)
-async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietResponse:
+@app.post("/main", response_model=Dict[str,Any])
+async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> Dict[str,Any]:
     """
     Runs the full agent workflow to generate and validate a diet plan.
     """
@@ -63,21 +63,22 @@ async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietRe
         weekly_plan = weekly_plan_result.output
         logger.info(f"## Generated plan ##")
 
-        # 2. Call Validator Agent (async)
-        logger.info("--- Validator ---")
-        validation1 = await validator1_agent.run(
-            f"Please validate this plan: {weekly_plan}."
-            f"Against user goals: {user_details}."
-            f"Do not account for exact calorie counts yet.",
-            output_type=ValidationResult
-        )
-        assert validation1 is not None, "Validator agent returned None"
+        # # 2. Call Validator Agent (async)
+        # logger.info("--- Validator ---")
+        # validation1 = await validator1_agent.run(
+        #     f"Please validate this plan: {weekly_plan}."
+        #     f"Against user goals: {user_details}."
+        #     f"Do not account for exact calorie counts yet.",
+        #     output_type=ValidationResult
+        # )
+        # assert validation1 is not None, "Validator agent returned None"
 
-        logger.info(f"## Validation result: {validation1.output.status} ##")
+        # logger.info(f"## Validation result: {validation1.output.status} ##")
 
         # 3. Conditional Logic
-        if validation1.output.status == 'valid':
+        # if validation1.output.status == 'valid':
             # Success: parse the plan into a WeeklyPlan model (async)
+        if True:
             parser_result = await parser_agent.run(
                 f"Parse this weekly dieting plan to a WeeklyPlan pydantic model: {weekly_plan}."
                 "Use ints for day numbers and ensure all meals have ingredients as dicts with ingredient names as keys and weight in grams as values. "
@@ -88,13 +89,13 @@ async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietRe
             weekly_plan = parser_result.output
             logger.info("## Plan parsed successfully ##")
             break
-        else:
-            # Add feedback and loop back to the planner
-            feedback_context = f" REPLANNING REQUIRED. Validator feedback: {validation1.output.notes}"
-            continue
-    else:
-        # If the loop completes without break, planning failed
-        raise RuntimeError("Planner did not produce a valid plan after retries")
+        # else:
+        #     # Add feedback and loop back to the planner
+        #     feedback_context = f" REPLANNING REQUIRED. Validator feedback: {validation1.output.notes}"
+        #     continue
+    # else:
+    #     # If the loop completes without break, planning failed
+    #     raise RuntimeError("Planner did not produce a valid plan after retries")
     
     # FILLING THE PLAN WITH NUTRIENT INFO
     for attempt in range(3):
@@ -136,7 +137,7 @@ async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietRe
         plan=weekly_plan,
         timestamp=timestamp
     )
-    return final_data
+    return final_data.model_dump()
 
 
 # --- Run the MVP ---
