@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any, Dict
 
 
 """Entry point for proglot_research.
@@ -30,7 +31,6 @@ if str(REPO_ROOT / "proglot_backend") not in sys.path:
 
 from proglot_research.agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent, parser_agent
 from proglot_research.models import DietResponse, WeeklyPlanWithTotals, WeeklyPlan, ValidationResult
-from proglot_backend.app.ai.schemas import DietRequest
 import fastapi
 
 
@@ -42,14 +42,14 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 logger = logging.getLogger(__name__)
 
 @app.post("/main", response_model=DietResponse)
-async def run_diet_workflow(user_id: str, user_details: DietRequest) -> DietResponse:
+async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietResponse:
     """
     Runs the full agent workflow to generate and validate a diet plan.
     """
     logger.info(f"--- Starting workflow for {user_id} ---")
 
     # Initial context: just the user ID and a task
-    user_details = json.dumps(user_details.model_dump_json())
+    user_details = json.dumps(user_details)
     feedback_context = ""
 
     # PLANNING ATTEMPTS
