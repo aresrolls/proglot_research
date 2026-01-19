@@ -29,7 +29,7 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "proglot_backend") not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / "proglot_backend"))
 
-from proglot_research.agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent, parser_agent
+from proglot_research.agents import IngredientMaster, planner_agent, validator1_agent, validator2_agent
 from proglot_research.models import DietResponse, WeeklyPlanWithTotals, WeeklyPlan, ValidationResult
 import fastapi
 
@@ -58,7 +58,7 @@ async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietRe
 
         # 1. Call Planner Agent (async) and get output
         plan_task = user_details + feedback_context
-        weekly_plan_result = await planner_agent.run(plan_task)
+        weekly_plan_result = await planner_agent.run(plan_task, output_type=WeeklyPlan)
         assert weekly_plan_result is not None, "Planner agent returned None"
         weekly_plan = weekly_plan_result.output
         logger.info(f"## Generated plan ##")
@@ -77,16 +77,7 @@ async def run_diet_workflow(user_id: str, user_details: Dict[str,Any]) -> DietRe
 
         # 3. Conditional Logic
         if validation1.output.status == 'valid':
-            # Success: parse the plan into a WeeklyPlan model (async)
-            parser_result = await parser_agent.run(
-                f"Parse this weekly dieting plan to a WeeklyPlan pydantic model: {weekly_plan}."
-                "Use ints for day numbers and ensure all meals have ingredients as dicts with ingredient names as keys and weight in grams as values. "
-                "Include the meals under keys 'breakfast', 'lunch', 'dinner', 'snack1', 'snack2' for each day.",
-                output_type=WeeklyPlan
-            )
-            assert parser_result is not None, "Parser agent returned None"
-            weekly_plan = parser_result.output
-            logger.info("## Plan parsed successfully ##")
+            logger.info("## Plan valid ##")
             break
         else:
             # Add feedback and loop back to the planner

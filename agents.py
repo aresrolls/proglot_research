@@ -31,22 +31,15 @@ validator_model = OpenAIChatModel(
     # temperature=0.1,
 )
 
-coder_model = OpenAIChatModel(
-    model_name=QWEN_MODEL_NAME,
-    provider=ollama_provider,
-    # temperature=0.0,
-)
-
 # --- Step 4: Create Agents with Retries and Improved Prompts ---
 
 planner_agent = Agent(
     model=planner_model,
     instructions=(
-        "You are a master nutritionist. Generate a 7‑day diet plan as a plain string."
-        "You will receive the user's profile in the prompt. Do not call any tools." \
+        "You are a master nutritionist. Generate a 7‑day diet plan."
+        "You will receive the user's profile in the prompt." \
         "Your output must include all meals for each day with ingredients listed."
         "For each ingredient, include it's weight in grams (never use other measure units)."
-        "List your plan structurally, clearly indicating days, meals, ingredients, and weights."
     ),
     retries=3,
     # output_type=WeeklyPlan
@@ -66,14 +59,6 @@ validator2_agent = Agent(
     instructions=(
         "Validate the nutrient totals against user specifications. Return a "
         "`ValidationResult` JSON."
-    ),
-    retries=3
-)
-parser_agent = Agent(
-    model=coder_model,
-    instructions=(
-        "You are a data formatting bot. Raw data into the required JSON structure. "
-        "Your output MUST be a valid JSON object."
     ),
     retries=3
 )
